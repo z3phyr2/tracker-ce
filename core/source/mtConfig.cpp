@@ -351,6 +351,9 @@ void checkConfig()
     mtConfig.midi.slaveClockComp =
       clamp(mtConfig.midi.slaveClockComp, (uint8_t)0, (uint8_t)kExternalClockCompMaxVal);
 
+    if (mtConfig.midi.snapToScale > 2)
+        mtConfig.midi.snapToScale = 0;
+
     // VALUES CHECK  --------------------
     if (mtConfig.values.padsLightBack > 31)
         mtConfig.values.padsLightBack = PADS_LIGHT_BACK_DEFAULT;
@@ -545,6 +548,7 @@ void resetConfig()
     mtConfig.midi.programChangeInMode = 0;
     mtConfig.midi.programChangeInChannel = 0;
     mtConfig.midi.glideMode = MIDI_GLIDE_MODE_OFF;
+    mtConfig.midi.snapToScale = 0;
 
     // values ----------------------------------------
     mtConfig.values.padsLightBack = PADS_LIGHT_BACK_DEFAULT;

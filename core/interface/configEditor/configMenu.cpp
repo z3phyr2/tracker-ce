@@ -217,6 +217,7 @@ const strItemTypeListText programChangeInChannelSetup{ &mtConfig.midi.programCha
                                                        notesChannel };
 const strItemTypeListText middleCSetup{ &mtConfig.midi.middleC, 4, middleC };
 const strItemTypeListText midiGlideModeSetup{ &mtConfig.midi.glideMode, 4, midiGlideMode };
+const strItemTypeListText snapToScaleSetup{ &mtConfig.midi.snapToScale, 3, snapToScale };
 const strItemTypeListTextWithAction slaveClockCompSetup{ &mtConfig.midi.slaveClockComp, std::size(slaveClockComp),  slaveClockComp, setSlaveClockCompValue };
 
 cMenuItem melClockIn(menuMidi, "Clock in", nullptr, menuTypeItemListText, &clockInSetup);
@@ -260,6 +261,11 @@ cMenuItem melProgramChangeInChannel(menuMidi,
                                     menuTypeItemListText,
                                     &programChangeInChannelSetup);
 cMenuItem melMiddleC(menuMidi, "Middle C", nullptr, menuTypeItemListText, &middleCSetup);
+cMenuItem melSnapToScale(menuMidi,
+                         "Snap to scale",
+                         snapToScaleDesc,
+                         menuTypeItemListText,
+                         &snapToScaleSetup);
 cMenuItem melSlaveClockComp(menuMidi,
                             "Clock sync correction",
                             slaveClockCompDesc,
