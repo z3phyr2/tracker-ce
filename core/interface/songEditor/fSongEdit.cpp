@@ -6,8 +6,10 @@
 #include "padToBeatNoteConverter.h"
 #include "patternEditor/patternEditor.h" // todo zrobic cos z tym
 #include "performanceMode/performanceMode.h"
+#include "instrumentEditor/instrumentEditor.h"
 
 #include "Platform.h"
+#include "TrackerImpl.h"
 #include "mtPadBoard.h"
 #include "mtPadsBacklight.h"
 #include "mtStructs.h"
@@ -234,6 +236,35 @@ void cSongEditor::lightUpPadBoard()
             padsBacklight.setBackLayer(1, mtConfig.values.padsLightBack, pad);
         }
     }
+
+#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
+    if (isSynthInstrument(mtProject.values.lastUsedInstrument))
+    {
+        const auto& synthTypes =
+          TrackerImpl::getInstance()->getSynth().getSynthTypes();
+        const int synthIdx =
+          instrumentIdxToSynthIdx(mtProject.values.lastUsedInstrument);
+        const int synthType = std::clamp<int>(
+          mtProject.values.synthPart[synthIdx].synthType,
+          0,
+          std::max<int>(0, static_cast<int>(synthTypes.size()) - 1));
+
+        if (!synthTypes.empty() &&
+            synthTypes.at(synthType) == polysynth::InstrumentTypeId::kDrumSynth)
+        {
+            for (uint8_t pad = 0; pad < 48; pad++)
+            {
+                padsBacklight.setBackLayer(
+                  instrumentEditor.isSynthPercSectionBegin(
+                    mtPadBoard.getDrumSynthNoteFromPad(pad))
+                    ? 1
+                    : 0,
+                  mtConfig.values.padsLightBack,
+                  pad);
+            }
+        }
+    }
+#endif
 }
 
 //==============================================================================================================

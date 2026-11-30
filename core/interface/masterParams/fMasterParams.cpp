@@ -10,7 +10,9 @@
 #include "masterParams/masterParams.h"
 #include "mtGainLevelLogarithmicTab.h"
 
+#include "instrumentEditor/instrumentEditor.h"
 #include "Platform.h"
+#include "TrackerImpl.h"
 #include "ampLogarythmicValues.h"
 #include "core/interface.h"
 #include "core/interfaceMenuPopup.h"
@@ -21,6 +23,7 @@
 #ifdef FEATURE_SYNTH
 #include "Synth.h"
 #endif
+#include <algorithm>
 
 cMasterParams masterParams;
 static cMasterParams* MP = &masterParams;
@@ -2967,6 +2970,35 @@ void cMasterParams::lightUpPadBoard()
             padsBacklight.setBackLayer(1, mtConfig.values.padsLightBack, pad);
         }
     }
+
+#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
+    if (isSynthInstrument(mtProject.values.lastUsedInstrument))
+    {
+        const auto& synthTypes =
+          TrackerImpl::getInstance()->getSynth().getSynthTypes();
+        const int synthIdx =
+          instrumentIdxToSynthIdx(mtProject.values.lastUsedInstrument);
+        const int synthType = std::clamp<int>(
+          mtProject.values.synthPart[synthIdx].synthType,
+          0,
+          std::max<int>(0, static_cast<int>(synthTypes.size()) - 1));
+
+        if (!synthTypes.empty() &&
+            synthTypes.at(synthType) == polysynth::InstrumentTypeId::kDrumSynth)
+        {
+            for (uint8_t pad = 0; pad < 48; pad++)
+            {
+                padsBacklight.setBackLayer(
+                  instrumentEditor.isSynthPercSectionBegin(
+                    mtPadBoard.getDrumSynthNoteFromPad(pad))
+                    ? 1
+                    : 0,
+                  mtConfig.values.padsLightBack,
+                  pad);
+            }
+        }
+    }
+#endif
 }
 
 static void functPads(uint8_t pad, uint8_t state, int16_t velo)
