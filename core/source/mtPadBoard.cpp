@@ -280,3 +280,13 @@ uint8_t cMtPadBoard::getSynthEditNoteFromPad(int8_t pad)
                              mtProject.values.padBoardRootNote + 12,
                              degree);
 }
+
+uint8_t cMtPadBoard::getDrumSynthNoteFromPad(int8_t pad)
+{
+    if (pad < 0)
+        pad = 0;
+    if (pad > 47)
+        pad = 47;
+
+    return FIRST_DRUM_SYNTH_NOTE + padBoard[pad];
+}

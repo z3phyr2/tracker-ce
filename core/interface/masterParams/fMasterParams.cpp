@@ -10,6 +10,7 @@
 #include "masterParams/masterParams.h"
 #include "mtGainLevelLogarithmicTab.h"
 
+#include "instrumentEditor/instrumentEditor.h"
 #include "Platform.h"
 #include "TrackerImpl.h"
 #include "ampLogarythmicValues.h"
@@ -3013,6 +3014,22 @@ void cMasterParams::lightUpPadBoard()
             }
         }
     }
+
+#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
+    if (isDrumSynth)
+    {
+        for (uint8_t pad = 0; pad < 48; pad++)
+        {
+            padsBacklight.setBackLayer(
+              instrumentEditor.isSynthPercSectionBegin(
+                mtPadBoard.getDrumSynthNoteFromPad(pad))
+                ? 1
+                : 0,
+              mtConfig.values.padsLightBack,
+              pad);
+        }
+    }
+#endif
 }
 
 static void functPads(uint8_t pad, uint8_t state, int16_t velo)
