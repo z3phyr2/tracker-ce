@@ -4302,6 +4302,30 @@ void cPatternEditor::lightUpPadBoard()
                   isDrumSynthInstrument(mtProject.values.lastUsedInstrument);
 #endif
 
+                bool showRootIndicator = !isBeatSlice && mtConfig.general.padIndicator != 0;
+
+#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
+                if (showRootIndicator && isDrumSynth)
+                {
+                    showRootIndicator = false;
+                }
+#endif
+
+                if (showRootIndicator)
+                {
+                    uint8_t rootClass = mtProject.values.padBoardRootNote % 12;
+                    uint8_t dimLevel =
+                      mtConfig.values.padsLightBackDim < 2 ? 2 : mtConfig.values.padsLightBackDim;
+
+                    for (int pad = 0; pad < 48; pad++)
+                    {
+                        if (mtPadBoard.getNoteFromPad(pad) % 12 == rootClass)
+                        {
+                            padsBacklight.setBackLayer(1, dimLevel, pad);
+                        }
+                    }
+                }
+
                 if (isBeatSlice)
                 {
                     for (uint8_t pad = 0;
