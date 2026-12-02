@@ -196,6 +196,7 @@ class cSampleImporter : public ModuleBase
     void stopPlaying(uint8_t pad, uint8_t state, int16_t velo);
     void stopPlayingAll();
     void playFromPads(uint8_t pad, uint8_t state, int16_t velo);
+    void lightUpPadBoard();
 
     uint8_t playMode;
 
