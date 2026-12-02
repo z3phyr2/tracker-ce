@@ -2100,6 +2100,8 @@ uint8_t playerEngine ::noteOnWithoutInstrument(std::vector<int16_t*> addr,
 
     assert(playMemPtr.size() <= addr.size());
 
+    AudioNoInterrupts();
+
     const bool isStereo = (addr.size() > 1 && addr[1] != nullptr && addr[1] != addr[0]);
     voiceIsStereo = isStereo;
     audioVoice.setStereo(isStereo);
@@ -2128,8 +2130,11 @@ uint8_t playerEngine ::noteOnWithoutInstrument(std::vector<int16_t*> addr,
     }
     else
     {
+        playMemPtr[1]->envelopeSetIdle();
         playMemPtr[1]->stop();
     }
+
+    AudioInterrupts();
 
     return 1;
 }
