@@ -10,11 +10,15 @@
 #include "projectEditor/projectEditor.h"
 
 #include "Platform.h"
+#include "TrackerImpl.h"
 #include "mtConfig.h"
 #include "mtPadBoard.h"
 #include "mtPadsBacklight.h"
 #include "util_string.h"
 
+#include "instrumentEditor/instrumentEditor.h"
+
+#include <algorithm>
 #include <cr_section_macros.h>
 
 extern uint8_t externalRamScratchBuff[];
@@ -402,6 +406,8 @@ void cSampleImporter::start(uint32_t options)
     updateSelection();
     resetInstrSel();
     setSelect();
+
+    lightUpPadBoard();
 }
 
 void cSampleImporter::stop()
@@ -1485,6 +1491,8 @@ uint8_t cSampleImporter::changeInstrumentSelection(int16_t value)
 
     mtProject.values.lastUsedInstrument = selectedSlot;
 
+    lightUpPadBoard();
+
     display.setControlValue(instrumentListControl, selectedSlot);
     display.refreshControl(instrumentListControl);
 
@@ -1856,20 +1864,13 @@ void cSampleImporter::playSampleFromBank(uint8_t pad, uint8_t state, int16_t vel
     if (!mtProject.instrument[selectedSlot].isActive)
         return;
 
-    //	if(sequencer.getSeqState() != Sequencer::SEQ_STATE_STOP)
-    //	{
-    //		showStopPatternPopup();
-    //		setStopPatternFunction();
-    //		stopPatternAction = enStopPatternAction::previewBank;
-    //		return;
-    //	}
-    //
-    //	stopPlaying();
-
     mtProject.values.lastUsedInstrument = SI->selectedSlot;
     playMode = playModeSampleBank;
 
-    uint8_t noteFromPad = mtPadBoard.getNoteFromPad(pad);
+    const bool isBeatSlice =
+      pad != INTERFACE_BUTTON_PREVIEW &&
+      mtProject.instrument[selectedSlot].playMode == playModeBeatSlice;
+    uint8_t noteFromPad = mtPadBoard.getNoteFromPad(pad, isBeatSlice);
 
     if (SI->buttons->isButtonPressed(commonPreviewButton))
     {
@@ -1889,12 +1890,12 @@ void cSampleImporter::stopPlaying(uint8_t pad, uint8_t state, int16_t velo)
     }
     else if (playMode == playModeSampleBank)
     {
-        //		mtPadBoard.stopInstrument(pad);
-        uint8_t noteFromPad = mtPadBoard.getNoteFromPad(pad);
+        const bool isBeatSlice =
+          pad != INTERFACE_BUTTON_PREVIEW &&
+          mtProject.instrument[selectedSlot].playMode == playModeBeatSlice;
+        uint8_t noteFromPad = mtPadBoard.getNoteFromPad(pad, isBeatSlice);
         sequencer.handleNoteOff(Sequencer::GRID_OUTSIDE_PATTERN, noteFromPad, 0, pad);
     }
-
-    //	playMode = playModeStop;
 }
 
 void cSampleImporter::stopPlayingAll()
@@ -1908,6 +1909,85 @@ void cSampleImporter::stopPlayingAll()
     {
         sequencer.stopManualNotes();
     }
+}
+
+void cSampleImporter::lightUpPadBoard()
+{
+    padsBacklight.clearGlobalPads(0, 1, 1);
+
+    const uint8_t lastUsed = mtProject.values.lastUsedInstrument;
+
+    const bool isBeatSlice =
+      lastUsed < kSampleInstrumentsCount &&
+      mtProject.instrument[lastUsed].playMode == playModeBeatSlice;
+
+    if (isBeatSlice)
+    {
+        for (uint8_t pad = 0; pad < mtProject.instrument[lastUsed].sliceNumber; pad++)
+        {
+            padsBacklight.setBackLayer(1, mtConfig.values.padsLightBack, pad);
+        }
+    }
+
+#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
+    bool isDrumSynth = false;
+
+    if (isSynthInstrument(lastUsed))
+    {
+        const auto& synthTypes =
+          TrackerImpl::getInstance()->getSynth().getSynthTypes();
+        const int synthIdx =
+          instrumentIdxToSynthIdx(lastUsed);
+        const int synthType = std::clamp<int>(
+          mtProject.values.synthPart[synthIdx].synthType,
+          0,
+          std::max<int>(0, static_cast<int>(synthTypes.size()) - 1));
+
+        isDrumSynth =
+          !synthTypes.empty() &&
+          synthTypes.at(synthType) == polysynth::InstrumentTypeId::kDrumSynth;
+    }
+#endif
+
+    bool showRootIndicator = !isBeatSlice && mtConfig.general.padIndicator != 0;
+
+#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
+    if (showRootIndicator && isDrumSynth)
+    {
+        showRootIndicator = false;
+    }
+#endif
+
+    if (showRootIndicator)
+    {
+        const uint8_t rootClass = mtProject.values.padBoardRootNote % 12;
+        const uint8_t dimLevel =
+          mtConfig.values.padsLightBackDim < 2 ? 2 : mtConfig.values.padsLightBackDim;
+
+        for (int pad = 0; pad < 48; pad++)
+        {
+            if (mtPadBoard.getNoteFromPad(pad) % 12 == rootClass)
+            {
+                padsBacklight.setBackLayer(1, dimLevel, pad);
+            }
+        }
+    }
+
+#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
+    if (isDrumSynth)
+    {
+        for (uint8_t pad = 0; pad < 48; pad++)
+        {
+            padsBacklight.setBackLayer(
+              instrumentEditor.isSynthPercSectionBegin(
+                mtPadBoard.getDrumSynthNoteFromPad(pad))
+                ? 1
+                : 0,
+              mtConfig.values.padsLightBack,
+              pad);
+        }
+    }
+#endif
 }
 
 static void functPreviewFile(uint8_t state)
@@ -2464,17 +2544,24 @@ static void functPads(uint8_t pad, uint8_t state, int16_t velo)
     if (SI->keyboardManager.getState())
     {
         SI->keyboardManager.onPadChange(pad, state);
+        return;
+    }
+
+    if (state == buttonPress)
+    {
+        SI->lightUpPadBoard();
+        padsBacklight.setFrontLayer(1, mtConfig.values.padsLightFront, pad);
+    }
+    else if (state == buttonRelease)
+    {
+        padsBacklight.setFrontLayer(0, 0, pad);
     }
     else
     {
-        // xxx playback wylaczony na zlecenie Piotrka - 1.1.17
-        //		if((state == 1) || (state == 0))
-        //		{
-        //			SI->playFromPads(pad,state,velo);
-        //			if(state) padsBacklight.setFrontLayer(1,mtConfig.values.padsLightFront, pad);
-        //			else padsBacklight.setFrontLayer(0,0,pad);
-        //		}
+        return;
     }
+
+    SI->playFromPads(pad, state, velo);
 }
 
 static void functStopPatternYes()
