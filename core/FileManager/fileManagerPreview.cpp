@@ -6,7 +6,10 @@
 
 #include "mtAudioEngine.h"
 
-bool cFileManager::previevSamplefromSD(const char* filePath, uint16_t from, uint16_t to)
+bool cFileManager::previevSamplefromSD(const char* filePath,
+                                       uint16_t from,
+                                       uint16_t to,
+                                       float pitchFactor)
 {
     stopAutosave();
 
@@ -34,11 +37,7 @@ bool cFileManager::previevSamplefromSD(const char* filePath, uint16_t from, uint
     //		return false;
     //	}
 
-    // strWavFileHeader header;
-    // readHeader(&header,&wavfile);
-    // wavfile.close();
-
-    engine.getSdPlayer()->play(filePath, from, to);
+    engine.getSdPlayer()->play(filePath, from, to, pitchFactor);
 
     status = fmPreviewSampleFromSd;
     currentOperationStep = 0;

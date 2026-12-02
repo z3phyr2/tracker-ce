@@ -191,12 +191,34 @@ class cSampleImporter : public ModuleBase
 
     //--------------------------------------------------------------
     // odsluch
-    void playSelectedSdFile(uint16_t from, uint16_t to);
+    void playSelectedSdFile(uint16_t from, uint16_t to, float pitchFactor = 1.0f);
     void playSampleFromBank(uint8_t pad, uint8_t state, int16_t velo);
     void stopPlaying(uint8_t pad, uint8_t state, int16_t velo);
     void stopPlayingAll();
     void playFromPads(uint8_t pad, uint8_t state, int16_t velo);
     void lightUpPadBoard();
+
+    // left pane (SD list) preview: pad/MIDI hold state + selected file analysis
+    struct SdPreviewFileInfo
+    {
+        bool isBeatSlice = false;
+        uint8_t sliceNumber = 0;
+        uint8_t slicePlayThru = 0;
+        uint16_t slices[MAX_SLICE_NUMBER];
+    };
+    SdPreviewFileInfo sdPreviewFileInfo;
+
+    uint64_t sdPadHeldMask = 0;
+    uint32_t sdMidiHeldMask[4] = { 0 };
+    uint8_t sdLastPreviewNote = 60;
+
+    void analyzeSdPreviewFile();
+    void playSdPreviewAtNote(uint8_t note);
+    bool sdPreviewHeldActive() const;
+    void resetSdPreviewHoldState();
+    void applyFocusContext();
+    void noteOnHandle(uint8_t channel, uint8_t pitch, uint8_t velocity);
+    void noteOffHandle(uint8_t channel, uint8_t pitch);
 
     uint8_t playMode;
 

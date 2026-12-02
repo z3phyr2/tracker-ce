@@ -253,7 +253,10 @@ class cFileManager
     const char* getModsDefaultPath();
     void createProjectsAndModFolders();
 
-    bool previevSamplefromSD(const char* filePath, uint16_t from, uint16_t to);
+    bool previevSamplefromSD(const char* filePath,
+                             uint16_t from,
+                             uint16_t to,
+                             float pitchFactor = 1.0f);
     bool stopPrevievSamplefromSD();
 
     bool deleteInstruments(uint8_t instrumentSlotFrom, uint8_t instrumentSlotTo);

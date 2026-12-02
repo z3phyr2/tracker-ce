@@ -30,7 +30,10 @@ void AudioPlaySdWav::setSdStream(SdStream* sdStream)
     AudioPlaySdWav::sdStream = sdStream;
 }
 
-AUDIO_CORE_FLASH bool AudioPlaySdWav::play(const char* filename, uint16_t from, uint16_t to)
+AUDIO_CORE_FLASH bool AudioPlaySdWav::play(const char* filename,
+                                           uint16_t from,
+                                           uint16_t to,
+                                           float pitchFactor)
 {
     if (from >= to || from > MAX_16BIT_ || to > MAX_16BIT_)
     {
@@ -44,6 +47,24 @@ AUDIO_CORE_FLASH bool AudioPlaySdWav::play(const char* filename, uint16_t from, 
           filename, &wavHeader, from, to, &currentPosition, &endPosition, &fileType))
     {
         return false;
+    }
+
+    AudioPlaySdWav::pitchFactor = (pitchFactor > 0.0f) ? pitchFactor : 1.0f;
+
+    // Precompute the source/output sample ratio (rate conversion * pitch) once per
+    // play so update()/convertAudioData() only do a multiply per sample. Clamped to
+    // what the input buffer holds per block, so a steep note never silences playback.
+    constexpr float kOutputRate = 44100.0f;
+    const float bytesPerFrame =
+      (float)((wavHeader.bitsPerSample / 8) * wavHeader.numChannels);
+    const float maxInputRatio =
+      (bytesPerFrame > 0.0f)
+        ? (float)sizeof(buffer) / bytesPerFrame / (float)kTargetSamples
+        : 0.0f;
+    inputRatio = (float)wavHeader.sampleRate * AudioPlaySdWav::pitchFactor / kOutputRate;
+    if (inputRatio > maxInputRatio)
+    {
+        inputRatio = maxInputRatio;
     }
 
     state = STATE_PLAY;
@@ -101,12 +122,11 @@ uint32_t AudioPlaySdWav::convertAudioData(int16_t* outPtr, uint32_t outputSample
 {
     uint32_t bytesPerSample = (wavHeader.bitsPerSample / 8) * wavHeader.numChannels;
 
-    constexpr int32_t outputRate = 44100;
-    uint32_t inputSamples = outputSamples * wavHeader.sampleRate / outputRate;
+    uint32_t inputSamples = (uint32_t)ceilf((float)outputSamples * inputRatio);
 
     for (uint32_t outIdx = 0; outIdx < outputSamples; outIdx++)
     {
-        float inPos = (float)outIdx * wavHeader.sampleRate / outputRate;
+        float inPos = (float)outIdx * inputRatio;
         uint32_t inIdx = floorf(inPos);
         int16_t sample1 = inIdx < inputSamples ? getInputSample(inIdx, bytesPerSample)
                                                : getInputSample(inIdx - 1, bytesPerSample);
@@ -127,22 +147,18 @@ AUDIO_CORE_FLASH uint32_t AudioPlaySdWav::convertAudioData(int16_t* outPtr[kMaxC
 {
     uint32_t bytesPerSample = (wavHeader.bitsPerSample / 8) * wavHeader.numChannels;
 
-    constexpr int32_t outputRate = 44100;
-    uint32_t inputSamples = outputSamples * wavHeader.sampleRate / outputRate;
+    uint32_t inputSamples = (uint32_t)ceilf((float)outputSamples * inputRatio);
 
     if (wavHeader.numChannels > kMaxChannels)
     {
         return 0;
     }
 
-    float gapBetweenSamples =
-      (float)wavHeader.numChannels * (float)wavHeader.sampleRate / (float)outputRate;
-
     for (int channel = 0; channel < wavHeader.numChannels; channel++)
     {
         for (uint32_t outIdx = 0; outIdx < outputSamples; outIdx++)
         {
-            float inPos = (float)outIdx * wavHeader.sampleRate / outputRate;
+            float inPos = (float)outIdx * inputRatio;
             uint32_t inIdx = floorf(inPos);
             int16_t sample1 = inIdx < inputSamples
                                 ? getInputSample(inIdx, bytesPerSample, channel)
@@ -155,9 +171,6 @@ AUDIO_CORE_FLASH uint32_t AudioPlaySdWav::convertAudioData(int16_t* outPtr[kMaxC
             int16_t sample3 = inIdx + 2 < inputSamples
                                 ? getInputSample(inIdx + 2, bytesPerSample, channel)
                                 : sample1;
-
-            inPos = (float)outIdx * wavHeader.sampleRate / outputRate;
-            inIdx = floorf(inPos);
 
             outPtr[channel][outIdx] =
               interpolateCubic(sample0, sample1, sample2, sample3, inPos - inIdx);
@@ -217,14 +230,12 @@ AUDIO_CORE_FLASH void AudioPlaySdWav::update(void)
 #endif
     else // wav
     {
-        constexpr int32_t outputRate = 44100;
-        constexpr int32_t targetSamples = 128;
-        int32_t sourceSamples = targetSamples * wavHeader.sampleRate / outputRate;
+        int32_t sourceSamples = (int32_t)ceilf((float)kTargetSamples * inputRatio);
 
         uint32_t bytesPerSample = (wavHeader.bitsPerSample / 8) * wavHeader.numChannels;
         if (sourceSamples * bytesPerSample > sizeof(buffer))
         {
-            // buffer is too small to play this sample, let's not play it at all
+            // inputRatio is clamped in play(); this only guards float rounding
             return;
         }
 
@@ -272,7 +283,7 @@ AUDIO_CORE_FLASH void AudioPlaySdWav::update(void)
             return;
         }
 #ifdef MONO_STREAM
-        convertAudioData(block[0]->data, targetSamples);
+        convertAudioData(block[0]->data, kTargetSamples);
 #else
 
         // This runs in the audio interrupt, where the heap must not be used.
@@ -282,7 +293,7 @@ AUDIO_CORE_FLASH void AudioPlaySdWav::update(void)
             data[channel] = block[channel]->data;
         }
 
-        convertAudioData(data, targetSamples);
+        convertAudioData(data, kTargetSamples);
 #endif
     }
 

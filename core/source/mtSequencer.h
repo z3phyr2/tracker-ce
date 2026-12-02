@@ -118,6 +118,7 @@ class Sequencer
         midiInVoiceMode_SamplePlayback,
         midiInVoiceMode_SampleEditor,
         midiInVoiceMode_SampleRecorder,
+        midiInVoiceMode_SampleImport,
         midiInVoiceMode_default = midiInVoiceMode_sequencer,
     };
 

@@ -6,6 +6,7 @@
 #include "sampleEditor/sampleEditor.h"
 #include "samplePlayback/samplePlayback.h"
 #include "sampleRecorder/sampleRecorder.h"
+#include "sampleImporter/sampleImporter.h"
 #include "songEditor/songEditor.h"
 
 #include "Platform.h"
@@ -21,6 +22,7 @@ extern cPatternEditor patternEditor;
 static cSamplePlayback* SP = &samplePlayback;
 static cSampleRecorder* SR = &sampleRecorder;
 static cSampleEditor* SE = &sampleEditor;
+static cSampleImporter* SI = &sampleImporter;
 static cPatternEditor* PTE = &patternEditor;
 static cInstrumentEditor* IE = &instrumentEditor;
 static UartMidi* uartMidi = nullptr;
@@ -417,6 +419,11 @@ void handleJackNoteOn(byte channel, byte pitch, byte velocity)
                     midiSnapNoteOffActive(channel, originalPitch);
                 }
             }
+            else if (sequencer.getMidiInVoiceMode() == sequencer.midiInVoiceMode_SampleImport)
+            {
+                // SD file preview: no scale snap, the importer tracks held notes itself.
+                SI->noteOnHandle(channel, pitch, velocity);
+            }
         }
     }
 }
@@ -492,6 +499,11 @@ void handleUsbNoteOn(byte channel, byte pitch, byte velocity)
                     midiSnapNoteOffActive(channel, originalPitch);
                 }
             }
+            else if (sequencer.getMidiInVoiceMode() == sequencer.midiInVoiceMode_SampleImport)
+            {
+                // SD file preview: no scale snap, the importer tracks held notes itself.
+                SI->noteOnHandle(channel, pitch, velocity);
+            }
         }
     }
 }
@@ -526,6 +538,10 @@ void handleJackNoteOff(byte channel, byte pitch, [[maybe_unused]] byte velocity)
             {
                 midiSnapNoteOffActive(channel, pitch);
             }
+            else if (sequencer.getMidiInVoiceMode() == sequencer.midiInVoiceMode_SampleImport)
+            {
+                SI->noteOffHandle(channel, pitch);
+            }
         }
     }
 }
@@ -559,6 +575,10 @@ void handleUsbNoteOff(byte channel, byte pitch, [[maybe_unused]] byte velocity)
             else if (sequencer.getMidiInVoiceMode() == sequencer.midiInVoiceMode_SampleRecorder)
             {
                 midiSnapNoteOffActive(channel, pitch);
+            }
+            else if (sequencer.getMidiInVoiceMode() == sequencer.midiInVoiceMode_SampleImport)
+            {
+                SI->noteOffHandle(channel, pitch);
             }
         }
     }
