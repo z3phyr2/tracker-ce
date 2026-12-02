@@ -10,15 +10,15 @@
 #include "projectEditor/projectEditor.h"
 
 #include "Platform.h"
+#include "TrackerImpl.h"
 #include "mtConfig.h"
 #include "mtPadBoard.h"
 #include "mtPadsBacklight.h"
 #include "util_string.h"
 
-#include "instrumentFileValidation.h"
+#include "instrumentEditor/instrumentEditor.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cr_section_macros.h>
 
 extern uint8_t externalRamScratchBuff[];
@@ -353,16 +353,15 @@ void cSampleImporter::start(uint32_t options)
 {
     moduleRefresh = 1;
 
-    // A sample/slice slot keeps its focus. Anything else (drum/synth/MIDI
-    // instruments) has no slot here: discard it and focus the first sample slot.
     if (mtProject.values.lastUsedInstrument >= kSampleInstrumentsCount)
     {
+        // mtProject.values.lastUsedInstrument = 0;
         selectedSlot = 0;
-        mtProject.values.lastUsedInstrument = 0;
     }
     else
     {
         selectedSlot = mtProject.values.lastUsedInstrument;
+        selectedPlace = 1;
     }
 
     // focus na wybranym insturmencie
@@ -416,8 +415,14 @@ void cSampleImporter::start(uint32_t options)
     resetInstrSel();
     setSelect();
 
-    resetSdPreviewHoldState();
-    applyFocusContext();
+    if (mtProject.values.lastUsedInstrument < kSampleInstrumentsCount)
+    {
+        applyFocusContext();
+    }
+    else
+    {
+        sequencer.setMidiInVoiceMode(Sequencer::midiInVoiceMode_ignore);
+    }
 }
 
 void cSampleImporter::stop()
@@ -427,11 +432,11 @@ void cSampleImporter::stop()
 
     stopPlayingAll();
 
-    // Stock views never set a voice mode; restore the default so it does not leak.
-    sequencer.setMidiInVoiceMode(Sequencer::midiInVoiceMode_default);
+    sequencer.stopManualNotes();
 
-    resetSdPreviewHoldState();
-    sdPreviewFileInfo = {};
+    newFileManager.stopPrevievSamplefromSD();
+
+    sequencer.setMidiInVoiceMode(Sequencer::midiInVoiceMode_default);
 
     explorerNames = nullptr;
     fileSelectionTab = nullptr;
@@ -1329,12 +1334,6 @@ static void functLeft()
         SI->rewindListToBeggining();
         SI->cancelSelect(listFiles);
         SI->handleMemoryBar();
-
-        // cursor jumped: held pads keep previewing, now from the top file
-        if (SI->sdPreviewHeldActive())
-        {
-            SI->playSdPreviewAtNote(SI->sdLastPreviewNote);
-        }
     }
     else if (SI->selectedPlace == 2)
     {
@@ -1343,12 +1342,14 @@ static void functLeft()
 
     const uint8_t placeAfter =
       SI->selectedPlace == 2 ? SI->selectedPlaceBeforePreviewVolume : SI->selectedPlace;
+
     if (placeBefore != placeAfter)
     {
-        SI->resetSdPreviewHoldState();
-    }
+        SI->stopPlayingAll();
+        sequencer.stopManualNotes();
 
-    SI->applyFocusContext();
+        SI->applyFocusContext();
+    }
 
     SI->refreshActionButtons();
     SI->activateLabelsBorder();
@@ -1372,7 +1373,8 @@ static void functRight()
     if (SI->selectedPlace == 0)
     {
         SI->selectedPlace = 1;
-        SI->resetSdPreviewHoldState();
+        //        memset(&SI->selectionTab[listFiles][0], 0, SI->maxListLength);
+        //        SI->selectionLength[listFiles] = 0;
     }
     else if (SI->selectedPlace == 1)
     {
@@ -1380,7 +1382,13 @@ static void functRight()
         SI->selectedPlaceBeforePreviewVolume = 1;
     }
 
-    SI->applyFocusContext();
+    if (SI->selectedPlace == 1)
+    {
+        SI->stopPlayingAll();
+        sequencer.stopManualNotes();
+
+        SI->applyFocusContext();
+    }
 
     SI->refreshActionButtons();
     SI->activateLabelsBorder();
@@ -1493,15 +1501,6 @@ uint8_t cSampleImporter::changeFileSelection(int16_t value)
     display.refreshControl(explorerListControl);
 
     refreshGuiAfterDelay();
-
-    analyzeSdPreviewFile();
-    lightUpPadBoard();
-
-    // held pads/MIDI keys keep previewing the newly selected file
-    if (sdPreviewHeldActive())
-    {
-        playSdPreviewAtNote(sdLastPreviewNote);
-    }
 
     if (SI->buttons->isButtonPressed(commonPreviewButton))
     {
@@ -1623,10 +1622,6 @@ void cSampleImporter::BrowseOrAdd()
             setSelect();
             showFilesTree();
             handleMemoryBar();
-
-            analyzeSdPreviewFile();
-            lightUpPadBoard();
-
             refreshActionButtons();
         }
     }
@@ -1877,8 +1872,17 @@ void cSampleImporter::calculateCopyingProgress()
 }
 
 //==============================================================================================
-void cSampleImporter::playSelectedSdFile(uint16_t from, uint16_t to, float pitchFactor)
+void cSampleImporter::playSelectedSdFile(uint16_t from, uint16_t to)
 {
+
+    //	if(sequencer.getSeqState() != Sequencer::SEQ_STATE_STOP)
+    //	{
+    //		showStopPatternPopup();
+    //		setStopPatternFunction();
+    //		stopPatternAction = enStopPatternAction::previewSD;
+    //		return;
+    //	}
+
     stopPlayingAll();
 
     char filePath[PATCH_SIZE];
@@ -1887,7 +1891,11 @@ void cSampleImporter::playSelectedSdFile(uint16_t from, uint16_t to, float pitch
         return;
     }
 
-    newFileManager.previevSamplefromSD(filePath, from, to, pitchFactor);
+    if (newFileManager.previevSamplefromSD(filePath, from, to))
+    {
+        //		ip->blockAllInputsExcept(interfaceButton4);
+        //		ip->unblockPads();
+    }
 
     playMode = playModeSdFile;
 }
@@ -1953,221 +1961,96 @@ void cSampleImporter::lightUpPadBoard()
     const uint8_t place =
       selectedPlace == 2 ? selectedPlaceBeforePreviewVolume : selectedPlace;
 
-    uint8_t sliceCount = 0;
-    bool showRootDim = false;
-
-    if (place == 0)
+    if (place != 1)
     {
-        // left pane (SD list): fixated slices when the selected file is a beat-slice PTI
-        if (sdPreviewFileInfo.isBeatSlice)
-        {
-            sliceCount = sdPreviewFileInfo.sliceNumber;
-        }
-    }
-    else
-    {
-        // right pane (slots): the focused slot's layout
-        const strInstrument& instrument = mtProject.instrument[selectedSlot];
-
-        if (instrument.playMode == playModeBeatSlice)
-        {
-            sliceCount = instrument.sliceNumber;
-        }
-        else
-        {
-            showRootDim = mtConfig.general.padIndicator != 0;
-        }
+        return;
     }
 
-    if (sliceCount > 0)
+    const uint8_t lastUsed = mtProject.values.lastUsedInstrument;
+
+    const bool isBeatSlice =
+      lastUsed < kSampleInstrumentsCount &&
+      mtProject.instrument[lastUsed].playMode == playModeBeatSlice;
+
+    if (isBeatSlice)
     {
-        for (uint8_t pad = 0; pad < sliceCount; pad++)
+        for (uint8_t pad = 0; pad < mtProject.instrument[lastUsed].sliceNumber; pad++)
         {
             padsBacklight.setBackLayer(1, mtConfig.values.padsLightBack, pad);
         }
-        return;
     }
 
-    if (!showRootDim)
+#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
+    bool isDrumSynth = false;
+
+    if (isSynthInstrument(lastUsed))
     {
-        return;
+        const auto& synthTypes =
+          TrackerImpl::getInstance()->getSynth().getSynthTypes();
+        const int synthIdx =
+          instrumentIdxToSynthIdx(lastUsed);
+        const int synthType = std::clamp<int>(
+          mtProject.values.synthPart[synthIdx].synthType,
+          0,
+          std::max<int>(0, static_cast<int>(synthTypes.size()) - 1));
+
+        isDrumSynth =
+          !synthTypes.empty() &&
+          synthTypes.at(synthType) == polysynth::InstrumentTypeId::kDrumSynth;
     }
+#endif
 
-    const uint8_t rootClass = mtProject.values.padBoardRootNote % 12;
-    const uint8_t dimLevel =
-      mtConfig.values.padsLightBackDim < 2 ? 2 : mtConfig.values.padsLightBackDim;
+    bool showRootIndicator = !isBeatSlice && mtConfig.general.padIndicator != 0;
 
-    for (int pad = 0; pad < 48; pad++)
+#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
+    if (showRootIndicator && isDrumSynth)
     {
-        if (mtPadBoard.getNoteFromPad(pad) % 12 == rootClass)
+        showRootIndicator = false;
+    }
+#endif
+
+    if (showRootIndicator)
+    {
+        const uint8_t rootClass = mtProject.values.padBoardRootNote % 12;
+        const uint8_t dimLevel =
+          mtConfig.values.padsLightBackDim < 2 ? 2 : mtConfig.values.padsLightBackDim;
+
+        for (int pad = 0; pad < 48; pad++)
         {
-            padsBacklight.setBackLayer(1, dimLevel, pad);
+            if (mtPadBoard.getNoteFromPad(pad) % 12 == rootClass)
+            {
+                padsBacklight.setBackLayer(1, dimLevel, pad);
+            }
         }
     }
-}
 
-// Reads the header of the selected SD file (no sample data) and caches the
-// beat-slice layout when it is a beat-slice PTI. Runs on the UI thread; a few
-// hundred bytes per call.
-void cSampleImporter::analyzeSdPreviewFile()
-{
-    sdPreviewFileInfo = {};
-
-    if (!isFileRow(selectedFile))
+#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
+    if (isDrumSynth)
     {
-        return;
-    }
-
-    char filePath[PATCH_SIZE];
-    if (!buildEntryPath(selectedFile, filePath, sizeof(filePath)))
-    {
-        return;
-    }
-
-    if (!newFileManager.isFilePtiInstrument(filePath))
-    {
-        return;
-    }
-
-    auto* fs = newFileManager.getFileSystem();
-
-    auto [isOpen, file] = fs->openFile(filePath, FileSystem::FileOpenMode::kRead);
-    if (!isOpen || file == nullptr)
-    {
-        return;
-    }
-
-    strInstrumentFile instrFile;
-    memset(&instrFile, 0, sizeof(instrFile));
-    const int32_t bytesRead = fs->readFile(&instrFile, sizeof(instrFile), file);
-    const size_t fileSize = fs->getFileSize(file);
-    fs->closeFile(file, false);
-
-    InstrumentFileValidation::Result validation;
-    if (bytesRead < 0 ||
-        !InstrumentFileValidation::validate((const uint8_t*)&instrFile,
-                                            (uint32_t)bytesRead,
-                                            (uint32_t)fileSize,
-                                            sizeof(strInstrument),
-                                            INSTRUMENT_FILE_VERSION,
-                                            validation))
-    {
-        return;
-    }
-
-    const strInstrument& instrument = instrFile.instrumentDataAndHeader.instrument;
-    if (instrument.playMode == playModeBeatSlice && instrument.sliceNumber > 0)
-    {
-        sdPreviewFileInfo.isBeatSlice = true;
-        sdPreviewFileInfo.sliceNumber = instrument.sliceNumber;
-        sdPreviewFileInfo.slicePlayThru = instrument.slicePlayThru;
-        memcpy(sdPreviewFileInfo.slices, instrument.slices, sizeof(sdPreviewFileInfo.slices));
-    }
-}
-
-// Plays the selected SD file for a note: the file's own pitch for a beat-slice
-// slice region (no pitch tracking), otherwise the file pitch-tracked to the note.
-void cSampleImporter::playSdPreviewAtNote(uint8_t note)
-{
-    if (currentCopyStatusFlag || currentLoadStatusFlag)
-    {
-        return;
-    }
-
-    if (sdPreviewFileInfo.isBeatSlice)
-    {
-        // one note per slice, each slice at its original pitch (like the engine)
-        uint8_t slice = 0;
-        if (note < FIRST_BEAT_SLICE_NOTE)
+        for (uint8_t pad = 0; pad < 48; pad++)
         {
-            slice = 0;
+            padsBacklight.setBackLayer(
+              instrumentEditor.isSynthPercSectionBegin(
+                mtPadBoard.getDrumSynthNoteFromPad(pad))
+                ? 1
+                : 0,
+              mtConfig.values.padsLightBack,
+              pad);
         }
-        else if (note - FIRST_BEAT_SLICE_NOTE >= sdPreviewFileInfo.sliceNumber)
-        {
-            slice = sdPreviewFileInfo.sliceNumber - 1;
-        }
-        else
-        {
-            slice = note - FIRST_BEAT_SLICE_NOTE;
-        }
-
-        const uint16_t from = sdPreviewFileInfo.slices[slice];
-        const uint16_t to =
-          (!sdPreviewFileInfo.slicePlayThru && sdPreviewFileInfo.sliceNumber > 1 &&
-           slice != sdPreviewFileInfo.sliceNumber - 1)
-            ? sdPreviewFileInfo.slices[slice + 1]
-            : MAX_16BIT;
-
-        playSelectedSdFile(from, to);
     }
-    else
-    {
-        // reference: note 60 plays the file at its recorded pitch
-        const float pitchFactor = powf(2.0f, ((float)note - 60.0f) / 12.0f);
-        playSelectedSdFile(0, MAX_16BIT, pitchFactor);
-    }
-
-    sdLastPreviewNote = note;
+#endif
 }
 
-bool cSampleImporter::sdPreviewHeldActive() const
-{
-    return sdPadHeldMask != 0 ||
-           (sdMidiHeldMask[0] | sdMidiHeldMask[1] | sdMidiHeldMask[2] |
-            sdMidiHeldMask[3]) != 0;
-}
-
-void cSampleImporter::resetSdPreviewHoldState()
-{
-    sdPadHeldMask = 0;
-    sdMidiHeldMask[0] = 0;
-    sdMidiHeldMask[1] = 0;
-    sdMidiHeldMask[2] = 0;
-    sdMidiHeldMask[3] = 0;
-}
-
-// Re-derives everything that depends on the focused pane: the incoming-MIDI
-// voice mode, the padboard indicator and the selected file analysis.
-// Event-driven only (entry / focus switch / list rewind), never per frame.
 void cSampleImporter::applyFocusContext()
 {
     const uint8_t place =
       selectedPlace == 2 ? selectedPlaceBeforePreviewVolume : selectedPlace;
 
     sequencer.setMidiInVoiceMode(
-      place == 0 ? Sequencer::midiInVoiceMode_SampleImport
+      place == 0 ? Sequencer::midiInVoiceMode_ignore
                  : Sequencer::midiInVoiceMode_sequencer);
 
-    analyzeSdPreviewFile();
     lightUpPadBoard();
-}
-
-void cSampleImporter::noteOnHandle(uint8_t, uint8_t pitch, uint8_t)
-{
-    const uint8_t place =
-      selectedPlace == 2 ? selectedPlaceBeforePreviewVolume : selectedPlace;
-    if (place != 0)
-    {
-        return;
-    }
-
-    if (currentCopyStatusFlag || currentLoadStatusFlag)
-    {
-        return;
-    }
-
-    sdMidiHeldMask[pitch >> 5] |= (1u << (pitch & 31));
-    playSdPreviewAtNote(pitch);
-}
-
-void cSampleImporter::noteOffHandle(uint8_t, uint8_t pitch)
-{
-    sdMidiHeldMask[pitch >> 5] &= ~(1u << (pitch & 31));
-
-    if (!sdPreviewHeldActive() && playMode == playModeSdFile)
-    {
-        stopPlaying(0, 0, 0);
-    }
 }
 
 static void functPreviewFile(uint8_t state)
@@ -2177,45 +2060,25 @@ static void functPreviewFile(uint8_t state)
 
 void cSampleImporter::playFromPads(uint8_t pad, uint8_t state, int16_t velo)
 {
-    const uint8_t place =
-      selectedPlace == 2 ? selectedPlaceBeforePreviewVolume : selectedPlace;
-
     if (state == 0)
     {
-        if (place == 0 && pad != INTERFACE_BUTTON_PREVIEW && pad < 64)
-        {
-            // held left-pane pad: stop the preview only when nothing stays held
-            sdPadHeldMask &= ~(1ULL << pad);
-
-            if (!sdPreviewHeldActive() && playMode == playModeSdFile)
-            {
-                stopPlaying(pad, state, velo);
-            }
-            return;
-        }
-
         stopPlaying(pad, state, velo);
-        return;
     }
-
-    switch (place)
+    else if (state == 1)
     {
-        case 0:
-            if (pad == INTERFACE_BUTTON_PREVIEW)
-            {
-                // preview button: original sample, original pitch, as always
-                playSelectedSdFile(0, MAX_16BIT);
-            }
-            else if (pad < 64)
-            {
-                sdPadHeldMask |= 1ULL << pad;
-                playSdPreviewAtNote(
-                  mtPadBoard.getNoteFromPad(pad, sdPreviewFileInfo.isBeatSlice));
-            }
-            break;
-        case 1:
-            playSampleFromBank(pad, state, velo);
-            break;
+        int placeToSelectPreviewSource =
+          selectedPlace == 2 ? selectedPlaceBeforePreviewVolume : selectedPlace;
+
+        switch (placeToSelectPreviewSource)
+        {
+            case 0:
+                if (pad == INTERFACE_BUTTON_PREVIEW)
+                {
+                    SI->playSelectedSdFile(0, MAX_16BIT);
+                }
+                break;
+            case 1: SI->playSampleFromBank(pad, state, velo); break;
+        }
     }
 }
 

@@ -216,6 +216,12 @@ bool SdStream::handleFileDecapsulation(const char* path,
 
             uint32_t instrumentSampleDataOffset = validation.dataOffset;
 
+            *currentPosition = instrumentSampleDataOffset;
+
+            fileSystem->seekFile(*currentPosition, wavfile);
+
+            *endPosition = fileSize - *currentPosition;
+
             *fileType = 1;
 
             uint32_t instrumentFileSize = fileSystem->getFileSize(wavfile);
@@ -227,56 +233,20 @@ bool SdStream::handleFileDecapsulation(const char* path,
                 return false;
             }
 
-            int channels = 1;
-
-            if (instrumentData.sample.length > 0)
-            {
-                channels =
-                  instrumentSampleDataSize / (instrumentData.sample.length * sizeof(int16_t));
-                // instruments with length != sample_data_size exception handling
-                if (instrumentData.sample.length * 2 != instrumentSampleDataSize &&
-                    instrumentData.sample.length * 4 != instrumentSampleDataSize)
-                {
-                    channels = 1;
-                }
-            }
-
             dataLength = instrumentData.sample.length;
+            int channels =
+              instrumentSampleDataSize / (instrumentData.sample.length * sizeof(int16_t));
+            // instruments with length != sample_data_size exception handling
+            if (instrumentData.sample.length == 0 ||
+                (instrumentData.sample.length * 2 != instrumentSampleDataSize &&
+                 instrumentData.sample.length * 4 != instrumentSampleDataSize))
+            {
+                channels = 1;
+            }
 
             isSourceInterleaved = channels == 1;
 
             fillWavHeaderForInstrumentFile(header, instrumentData.sample.length, channels);
-
-            // Apply the requested region (0..65535 normalized positions) to the sample
-            // data, e.g. one beat-slice slice per pad. Full-file requests keep the
-            // original whole-file behavior.
-            if ((from != 0 || to != MAX_16BIT) && instrumentData.sample.length > 0)
-            {
-                const uint32_t sampleFrames = instrumentData.sample.length;
-                const uint32_t bytesPerFrame = 2u * (uint32_t)channels;
-
-                const uint32_t fromFrame =
-                  (uint32_t)(((uint64_t)from * sampleFrames) / MAX_16BIT);
-                const uint32_t toFrame = (uint32_t)(((uint64_t)to * sampleFrames) / MAX_16BIT);
-
-                if (toFrame <= fromFrame || toFrame > sampleFrames)
-                {
-                    return false;
-                }
-
-                dataLength = toFrame - fromFrame;
-
-                *currentPosition = instrumentSampleDataOffset + fromFrame * bytesPerFrame;
-                fileSystem->seekFile(*currentPosition, wavfile);
-                *endPosition = *currentPosition + (toFrame - fromFrame) * bytesPerFrame;
-            }
-            else
-            {
-                *currentPosition = instrumentSampleDataOffset;
-                fileSystem->seekFile(*currentPosition, wavfile);
-                *endPosition = fileSize - *currentPosition;
-            }
-
             return true;
         }
     }

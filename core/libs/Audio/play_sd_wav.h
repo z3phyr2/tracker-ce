@@ -23,17 +23,14 @@ class AudioPlaySdWav : public AudioStream
 
     void begin(void);
     void setSdStream(SdStream* sdStream);
-    bool play(const char* filename,
-              uint16_t from = 0,
-              uint16_t to = MAX_16BIT_,
-              float pitchFactor = 1.0f);
+    // bool play(const char *filename);
+    bool play(const char* filename, uint16_t from = 0, uint16_t to = MAX_16BIT_);
     void stop(void);
     virtual void update(void);
 
   private:
     static constexpr int kOutputChannels = 2;
     static constexpr int kCommonChannelIdx = 0;
-    static constexpr int kTargetSamples = 128;
 #ifdef MONO_STREAM
     static constexpr int kMaxChannels = 1;
 #else
@@ -46,12 +43,9 @@ class AudioPlaySdWav : public AudioStream
     uint32_t currentPosition = 0;
     uint32_t endPosition = 0;
     audio_block_t* block[kMaxChannels];
-    // Resampling + pitch input buffer: 128 output samples times the (clamped) input
-    // ratio. 8 KB covers up to +48 semitones at 16-bit stereo (4x rate); play()
-    // clamps inputRatio to what fits, so playback never goes silent.
-    uint8_t buffer[8192 + 1];
-    float pitchFactor = 1.0f;
-    float inputRatio = 1.0f;
+    // buffer one block of data, larger to hold data before resampling to target sample rate
+    // 128 samples (in update) * 32 bits per sample * 2 channels * max rate / target rate
+    uint8_t buffer[(128 * 4 * 2 * 96000 / 44100) + 1];
     uint16_t buffer_length;
     uint8_t state;
 #ifdef MONO_STREAM
