@@ -134,6 +134,13 @@ void cSampleImporter::update()
 {
     uint8_t managerStatus = newFileManager.getStatus();
 
+    if (managerStatus == fmImportingSamplesToWorkspace ||
+        managerStatus == fmCopyingInstrumentsInWorkspace ||
+        managerStatus == fmDeleteingInstruments)
+    {
+        lightUpPadBoard();
+    }
+
     if (managerStatus == fmDrawingSampleWaveformEnd)
     {
         refreshSpectrum = 1;
@@ -415,14 +422,7 @@ void cSampleImporter::start(uint32_t options)
     resetInstrSel();
     setSelect();
 
-    if (mtProject.values.lastUsedInstrument < kSampleInstrumentsCount)
-    {
-        applyFocusContext();
-    }
-    else
-    {
-        sequencer.setMidiInVoiceMode(Sequencer::midiInVoiceMode_ignore);
-    }
+    applyFocusContext();
 }
 
 void cSampleImporter::stop()
@@ -1966,50 +1966,19 @@ void cSampleImporter::lightUpPadBoard()
         return;
     }
 
-    const uint8_t lastUsed = mtProject.values.lastUsedInstrument;
+    const strInstrument& instrument = mtProject.instrument[selectedSlot];
 
-    const bool isBeatSlice =
-      lastUsed < kSampleInstrumentsCount &&
-      mtProject.instrument[lastUsed].playMode == playModeBeatSlice;
+    const bool isBeatSlice = instrument.playMode == playModeBeatSlice;
 
     if (isBeatSlice)
     {
-        for (uint8_t pad = 0; pad < mtProject.instrument[lastUsed].sliceNumber; pad++)
+        for (uint8_t pad = 0; pad < instrument.sliceNumber; pad++)
         {
             padsBacklight.setBackLayer(1, mtConfig.values.padsLightBack, pad);
         }
     }
 
-#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
-    bool isDrumSynth = false;
-
-    if (isSynthInstrument(lastUsed))
-    {
-        const auto& synthTypes =
-          TrackerImpl::getInstance()->getSynth().getSynthTypes();
-        const int synthIdx =
-          instrumentIdxToSynthIdx(lastUsed);
-        const int synthType = std::clamp<int>(
-          mtProject.values.synthPart[synthIdx].synthType,
-          0,
-          std::max<int>(0, static_cast<int>(synthTypes.size()) - 1));
-
-        isDrumSynth =
-          !synthTypes.empty() &&
-          synthTypes.at(synthType) == polysynth::InstrumentTypeId::kDrumSynth;
-    }
-#endif
-
-    bool showRootIndicator = !isBeatSlice && mtConfig.general.padIndicator != 0;
-
-#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
-    if (showRootIndicator && isDrumSynth)
-    {
-        showRootIndicator = false;
-    }
-#endif
-
-    if (showRootIndicator)
+    if (!isBeatSlice && mtConfig.general.padIndicator != 0)
     {
         const uint8_t rootClass = mtProject.values.padBoardRootNote % 12;
         const uint8_t dimLevel =
@@ -2023,22 +1992,6 @@ void cSampleImporter::lightUpPadBoard()
             }
         }
     }
-
-#if defined(FEATURE_SYNTH) && !defined(TRACKER_MINI)
-    if (isDrumSynth)
-    {
-        for (uint8_t pad = 0; pad < 48; pad++)
-        {
-            padsBacklight.setBackLayer(
-              instrumentEditor.isSynthPercSectionBegin(
-                mtPadBoard.getDrumSynthNoteFromPad(pad))
-                ? 1
-                : 0,
-              mtConfig.values.padsLightBack,
-              pad);
-        }
-    }
-#endif
 }
 
 void cSampleImporter::applyFocusContext()
