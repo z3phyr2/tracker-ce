@@ -138,6 +138,17 @@ void cSampleImporter::update()
         managerStatus == fmCopyingInstrumentsInWorkspace ||
         managerStatus == fmDeleteingInstruments)
     {
+        if (importLightTimer > 250)
+        {
+            importLightTimer = 0;
+            lightUpPadBoard();
+        }
+    }
+
+    if (importLightPasses > 0 && importLightTimer > 250)
+    {
+        importLightTimer = 0;
+        importLightPasses--;
         lightUpPadBoard();
     }
 
@@ -174,7 +185,10 @@ void cSampleImporter::update()
         listInstrumentSlots();
         refreshInstrumentsList();
 
-        lightUpPadBoard();
+        applyFocusContext();
+
+        importLightPasses = 4;
+        importLightTimer = 0;
 
         handleMemoryBar();
 
@@ -191,7 +205,10 @@ void cSampleImporter::update()
         listInstrumentSlots();
         refreshInstrumentsList();
 
-        lightUpPadBoard();
+        applyFocusContext();
+
+        importLightPasses = 4;
+        importLightTimer = 0;
 
         selectionActive[listInstruments] = 0;
 
@@ -211,7 +228,10 @@ void cSampleImporter::update()
             listInstrumentSlots();
             refreshInstrumentsList();
 
-            lightUpPadBoard();
+            applyFocusContext();
+
+            importLightPasses = 4;
+            importLightTimer = 0;
 
             handleMemoryBar();
 
@@ -359,6 +379,8 @@ void cSampleImporter::refreshExplorerList(bool preserveCursor)
 void cSampleImporter::start(uint32_t options)
 {
     moduleRefresh = 1;
+
+    importLightPasses = 0;
 
     if (mtProject.values.lastUsedInstrument >= kSampleInstrumentsCount)
     {
@@ -2002,6 +2024,11 @@ void cSampleImporter::applyFocusContext()
     sequencer.setMidiInVoiceMode(
       place == 0 ? Sequencer::midiInVoiceMode_ignore
                  : Sequencer::midiInVoiceMode_sequencer);
+
+    if (place == 1)
+    {
+        mtProject.values.lastUsedInstrument = selectedSlot;
+    }
 
     lightUpPadBoard();
 }

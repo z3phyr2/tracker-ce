@@ -259,6 +259,8 @@ class cSampleImporter : public ModuleBase
 
     elapsedMillis playProgresValueTim;
     elapsedMillis refreshPlayProgressValue;
+    elapsedMillis importLightTimer;
+    uint8_t importLightPasses = 0;
 
     void refreshGuiAfterDelay();
     elapsedMillis guiRefreshDelay;
