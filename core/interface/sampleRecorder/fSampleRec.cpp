@@ -332,6 +332,10 @@ void cSampleRecorder::start(uint32_t options)
         saveOrSaveloadFlag = cSampleRecorder::saveTypeNormal;
         setCurrentScreenType(cSampleRecorder::screenTypeConfig);
     }
+    else if (options == interfaceButtonSampleRec)
+    {
+        lightUpPadBoard();
+    }
 
     engine.blockAllNoteOn();
     sequencer.setSynthMute(Sequencer::MuteState::kMuted);
@@ -563,6 +567,32 @@ void cSampleRecorder::handleStartupWithPopupAndMenu()
     showMonitorList();
     showSourceList();
     showDefaultScreen();
+    lightUpPadBoard();
+}
+
+void cSampleRecorder::lightUpPadBoard()
+{
+    if (keyboardManager.getState())
+    {
+        return;
+    }
+
+    padsBacklight.clearGlobalPads(0, 1, 1);
+
+    if (currentScreen == screenTypeConfig && mtConfig.general.padIndicator != 0)
+    {
+        uint8_t rootClass = mtProject.values.padBoardRootNote % 12;
+        uint8_t dimLevel =
+          mtConfig.values.padsLightBackDim < 2 ? 2 : mtConfig.values.padsLightBackDim;
+
+        for (int pad = 0; pad < 48; pad++)
+        {
+            if (mtPadBoard.getNoteFromPad(pad) % 12 == rootClass)
+            {
+                padsBacklight.setBackLayer(1, dimLevel, pad);
+            }
+        }
+    }
 }
 
 void cSampleRecorder::refreshGain()

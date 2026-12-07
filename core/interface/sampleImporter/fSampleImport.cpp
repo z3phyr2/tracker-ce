@@ -1978,6 +1978,11 @@ void cSampleImporter::stopPlayingAll()
 
 void cSampleImporter::lightUpPadBoard()
 {
+    if (keyboardManager.getState())
+    {
+        return;
+    }
+
     padsBacklight.clearGlobalPads(0, 1, 1);
 
     const uint8_t place =

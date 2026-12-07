@@ -4236,6 +4236,11 @@ void cPatternEditor::loadPatternsStatus()
 
 void cPatternEditor::lightUpPadBoard()
 {
+    if (keyboardManager.getState())
+    {
+        return;
+    }
+
     padsBacklight.clearGlobalPads(1, 1, 0);
 
     //--------------------------------------------

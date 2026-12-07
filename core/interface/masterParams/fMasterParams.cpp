@@ -2955,6 +2955,11 @@ void cMasterParams::setDefaultDelayFeedback()
 
 void cMasterParams::lightUpPadBoard()
 {
+    if (keyboardManager.getState())
+    {
+        return;
+    }
+
     padsBacklight.clearGlobalPads(0, 1, 1);
 
     bool isBeatSlice =

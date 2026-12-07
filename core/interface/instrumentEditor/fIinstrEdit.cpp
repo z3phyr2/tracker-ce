@@ -2738,6 +2738,11 @@ void cInstrumentEditor::cancelPopups()
 
 void cInstrumentEditor::lightUpPadBoard()
 {
+    if (keyboardManager.getState())
+    {
+        return;
+    }
+
     padsBacklight.clearGlobalPads(0, 1, 1);
 
     if (mode == mtInstEditModeInstrSynth)

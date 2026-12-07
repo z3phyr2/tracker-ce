@@ -675,6 +675,11 @@ void cSamplePlayback::noteOffHandle(uint8_t channel, uint8_t note, uint8_t veloc
 
 void cSamplePlayback::lightUpPadBoard()
 {
+    if (keyboardManager.getState())
+    {
+        return;
+    }
+
     padsBacklight.clearGlobalPads(0, 1, 1);
 
     if (mtProject.values.lastUsedInstrument >= kSampleInstrumentsCount)

@@ -289,6 +289,7 @@ class cSampleRecorder : public ModuleBase
 #endif
     };
     void setCurrentScreenType(screenType screenType);
+    void lightUpPadBoard();
     void refreshOutputSource();
     strFrameData frameData;
 
