@@ -204,7 +204,7 @@ void cConfigEditor::lightPadPreview()
 
     for (int pad = 0; pad < 48; pad++)
     {
-        if (mtPadBoard.getNoteFromPad(pad) % 12 == rootClass)
+        if (mtPadBoard.getScaleNoteFromPad(pad) % 12 == rootClass)
         {
             padsBacklight.setBackLayer(1, dimLevel, pad);
         }

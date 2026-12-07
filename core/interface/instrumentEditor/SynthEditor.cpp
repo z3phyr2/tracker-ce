@@ -296,6 +296,20 @@ static void functSynthLoad()
     {
         padsBacklight.clearGlobalPads(0, 1, 1);
 
+#ifdef FEATURE_SYNTH
+        if (isDrumSynthInstrument(mtProject.values.lastUsedInstrument))
+        {
+            for (int pad = 0; pad < 48; pad++)
+            {
+                padsBacklight.setBackLayer(
+                  IE->isSynthPercSectionBegin(mtPadBoard.getNoteFromPad(pad)) ? 1 : 0,
+                  mtConfig.values.padsLightBack,
+                  pad);
+            }
+            return;
+        }
+#endif
+
         if (mtConfig.general.padIndicator != 0)
         {
             uint8_t rootClass = mtProject.values.padBoardRootNote % 12;

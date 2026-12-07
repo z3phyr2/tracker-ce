@@ -35,6 +35,7 @@ class cMtPadBoard
     uint8_t getNoteFromPad(int8_t pad, bool isBeatSlice = false);
     uint8_t getSynthEditNoteFromPad(int8_t pad);
     uint8_t getDrumSynthNoteFromPad(int8_t pad);
+    uint8_t getScaleNoteFromPad(int8_t pad);
     int8_t getEmptyVoice();
 
   private:

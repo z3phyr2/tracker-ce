@@ -425,6 +425,8 @@ void cSampleRecorder::start(uint32_t options)
         mtProject.values.lastUsedInstrument = recorderMidiLastUsedInstrumentIndex;
     }
 
+    lightUpPadBoard();
+
     // This can leave the recorder for another module. It has to come last, so that stop()
     // puts back the instrument replaced above before that module starts.
     if (options > 0 && options != interfaceButtonSampleRec)
@@ -1385,6 +1387,7 @@ static void functActionButton7()
         }
 
         SR->keyboardManager.deactivateKeyboard();
+        SR->lightUpPadBoard();
         return;
     }
 
@@ -1803,6 +1806,7 @@ static void functActionGoBack()
     {
         SR->setCurrentScreenType(cSampleRecorder::screenTypeRecord);
         SR->keyboardManager.deactivateKeyboard();
+        SR->lightUpPadBoard();
         SR->showDefaultScreen();
         SR->setDefaultScreenFunct();
     }
@@ -1876,6 +1880,7 @@ static void functActionConfirmSave()
     {
         SR->selectionWindowSaveFlag = 1;
         SR->keyboardManager.deactivateKeyboard();
+        SR->lightUpPadBoard();
         SR->showSelectionWindowSave();
     }
     else
@@ -1891,6 +1896,7 @@ static void functActionConfirmSave()
             SR->ip->blockAllInputs();
         }
         SR->keyboardManager.deactivateKeyboard();
+        SR->lightUpPadBoard();
     }
 }
 
@@ -1934,6 +1940,7 @@ static void functActionConfirmSaveLoad()
         {
             SR->selectionWindowSaveFlag = 1;
             SR->keyboardManager.deactivateKeyboard();
+            SR->lightUpPadBoard();
             SR->showSelectionWindowSave();
             return;
         }
@@ -1952,6 +1959,7 @@ static void functActionConfirmSaveLoad()
                 SR->ip->blockAllInputs();
             }
             SR->keyboardManager.deactivateKeyboard();
+            SR->lightUpPadBoard();
         }
         // SR->firstFreeInstrumentSlotFound++;
     }
